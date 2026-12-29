@@ -29,6 +29,9 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 audio{width:100%;margin-top:12px}
 select{width:100%;padding:12px 14px;border-radius:14px;background:var(--fundo);color:var(--texto);border:1px solid var(--borda);font:inherit;margin-top:10px}
 p{margin:14px 0 2px;color:var(--rosa);font-size:14px}
+input[type=url]{width:100%;padding:13px 14px;border-radius:14px;background:var(--fundo);color:var(--texto);border:1px solid var(--borda);font:inherit;margin-top:10px}
+#video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:14px;margin-top:12px}
+#video.vertical iframe{aspect-ratio:9/16;max-height:70vh}
 .topo{display:flex;justify-content:space-between;align-items:center}
 #amostra{width:34px;height:34px;border-radius:50%;background:#000;border:2px solid #fff8}
 #roda{position:relative;width:min(100%,290px);aspect-ratio:1;margin:16px auto 6px;border-radius:50%;touch-action:none;cursor:pointer;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(from 90deg,red,#f0f,#00f,#0ff,#0f0,#ff0,red)}
@@ -79,6 +82,14 @@ h1 i{font:400 2em/1 'Great Vibes',cursive;color:#fff;margin-right:2px}
 <label class="btn">Escolher músicas<input id="arq" type="file" accept="audio/*" multiple></label>
 <select id="lista" hidden></select>
 <audio id="som" controls></audio>
+</section>
+
+<section>
+<b>YouTube ou TikTok</b>
+<input id="link" type="url" placeholder="Cole o link do vídeo aqui" aria-label="Link do vídeo">
+<button id="tocar">Tocar e piscar</button>
+<p>Deixe o som no alto-falante (sem fone) e permita o microfone.</p>
+<div id="video"></div>
 </section>
 
 <section>
@@ -182,7 +193,7 @@ $('som').onended=()=>{
   else{modo=null;pintar([255,20,147])}
 };
 $('som').onplay=()=>{
-  preparar();pararMic();telaLigada();
+  preparar();pararMic();fecharVideo();telaLigada();
   if(!fonteArq){
     fonteArq=ctx.createMediaElementSource($('som'));
     const atraso=ctx.createDelay();atraso.delayTime.value=.06; // compensa o Bluetooth
@@ -194,6 +205,11 @@ $('som').onpause=()=>{if(modo==='arquivo'){modo=null;pintar([255,20,147])}};
 $('mic').onclick=async()=>{
   if(stream){pararMic();modo=null;pintar([255,20,147]);return}
   $('som').pause();preparar();
+  await ouvir();
+};
+async function ouvir(){
+  if(stream){modo='mic';return}
+  preparar();
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   }catch(e){status('Sem acesso ao microfone.');return}
@@ -201,6 +217,37 @@ $('mic').onclick=async()=>{
   fonteMic=ctx.createMediaStreamSource(stream);fonteMic.connect(analise);
   modo='mic';telaLigada();
   $('mic').textContent='Parar microfone';$('mic').classList.add('on');
+}
+
+// ---- Player do YouTube / TikTok: o microfone escuta o próprio celular ----
+function endereco(texto){
+  const achado=texto.match(/https?:\/\/\S+/);
+  if(!achado)return null;
+  let u;try{u=new URL(achado[0])}catch(e){return null}
+  const site=u.hostname.replace(/^(www|m|music)\./,'');
+  if(site==='youtu.be'||site==='youtube.com'){
+    const id=site==='youtu.be'?u.pathname.slice(1):u.searchParams.get('v')||(u.pathname.match(/\/(shorts|live|embed)\/([\w-]{11})/)||[])[2];
+    const lista=u.searchParams.get('list');
+    if(/^[\w-]{11}$/.test(id||''))return{src:`https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1`+(lista?`&list=${encodeURIComponent(lista)}`:'')};
+    if(lista)return{src:`https://www.youtube.com/embed/videoseries?autoplay=1&list=${encodeURIComponent(lista)}`};
+  }
+  if(site==='tiktok.com'){
+    const m=u.pathname.match(/\/video\/(\d+)/);
+    if(m)return{src:`https://www.tiktok.com/player/v1/${m[1]}?autoplay=1&loop=1&rel=0`,vertical:true};
+  }
+  return null;
+}
+function fecharVideo(){$('video').innerHTML=''}
+$('tocar').onclick=async()=>{
+  const v=endereco($('link').value);
+  if(!v){status('Cole um link completo do YouTube ou TikTok.');return}
+  $('som').pause();fecharVideo();
+  await ouvir();
+  const f=document.createElement('iframe');
+  f.src=v.src;f.title='Player de vídeo';f.allow='autoplay; encrypted-media; fullscreen';
+  f.referrerPolicy='strict-origin-when-cross-origin';
+  $('video').className=v.vertical?'vertical':'';
+  $('video').appendChild(f);
 };
 
 // Detecta a batida pela energia dos graves
